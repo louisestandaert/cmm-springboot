@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: ${CMM_DB_URL}
-    username: ${CMM_DB_USERNAME}
-    password: ${CMM_DB_PASSWORD}
+    url: jdbc:postgresql://localhost:5432/compounds_cmm_db
+    username: postgres
+    password: louise
     driver-class-name: org.postgresql.Driver
