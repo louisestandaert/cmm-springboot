@@ -35,12 +35,14 @@ class BrowseSearchServiceTest {
         service = new BrowseSearchService(repository);
     }
 
+    //no entiendo, funciona cuando pongo una formula diferente, no me deberia dar mal si no son los compuestos exactos
+
     @Test
     void searchWithFormulaDelegatesToRepository() throws Exception {
         BrowseSearchRequest request = new BrowseSearchRequest();
-        request.setFormula("C6H12O6");
+        request.setFormula("C6H1206");
         request.setDatabases(Set.of(Database.ALL));
-        request.setMetaboliteType(MetaboliteType.ALL);
+//        request.setMetaboliteType(MetaboliteType.ALL);
 
         Compound compound = Compound.builder()
                 .compoundId(1)
@@ -51,7 +53,7 @@ class BrowseSearchServiceTest {
                 .chargeNumber(0)
                 .formulaType(FormulaType.CHNOPS)
                 .compoundType(CompoundType.NON_LIPID)
-                .build();
+               .build();
 
         when(repository.findMatchingCompounds(any(BrowseSearchRequest.class)))
                 .thenReturn(new BrowseQueryResponse(List.of(compound)));
@@ -61,6 +63,8 @@ class BrowseSearchServiceTest {
         assertFalse(response.getCompoundlist().isEmpty());
         verify(repository).findMatchingCompounds(request);
     }
+
+    //vale aqui en los tests, no estamos mirando que la query te da la buena respuesta, estamos mirando que el metodo se ejecuta
 
     @Test
     void searchThrowsWhenNameAndFormulaMissing() {

@@ -34,6 +34,7 @@ class BrowseSearchRepositoryTest {
         Pathway pentose = new Pathway(2, "Pentose phosphate pathway", "map00030");
         when(jdbcTemplate.query(anyString(), any(PreparedStatementSetter.class), any(RowMapper.class)))
                 .thenReturn(List.of(glycolysis, pentose));
+        //cuando pide cualquier tipo de query, devuelve la lista de glycolysis y pentose
 
         BrowseSearchRepository repository = new BrowseSearchRepository(namedTemplate, resourceLoader);
 

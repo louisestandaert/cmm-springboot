@@ -5,6 +5,9 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.util.Collections;
+import java.util.List;
+
 @Service
 public class ExternalService {
 
@@ -17,9 +20,9 @@ public class ExternalService {
                 .build();
     }
 
-    public double getPredictionFromPython(String smile) {
+    public List<Double> getPredictionFromPython(List<String> smiles) {
         // Create a payload object matching what your Python server expects
-        PythonRequestPayload payload = new PythonRequestPayload(smile);
+        PythonRequestPayload payload = new PythonRequestPayload(smiles);
 
         // Make the HTTP POST call to Python
         ServerResponseDTO response = restClient.post()
@@ -29,12 +32,14 @@ public class ExternalService {
                 .retrieve()
                 .body(ServerResponseDTO.class);
 
-        // Return the retention time, or 0.0 as a safety fallback if response is null
-        return response != null ? response.getRetention_time() : 0.0;
+        if (response != null && response.getRetention_time() != null) {
+            return response.getRetention_time();
+        }
+        return Collections.emptyList();
     }
 
     // A tiny helper record for the JSON payload going to Python
-    private record PythonRequestPayload(String SMILE) {
+    private record PythonRequestPayload(List<String> SMILE) {
     }
 }
 
