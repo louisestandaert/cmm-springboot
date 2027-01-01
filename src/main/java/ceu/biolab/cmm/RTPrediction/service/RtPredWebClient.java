@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +39,10 @@ public class RtPredWebClient {
             Pattern.compile("(?is)\\bname\\s*=\\s*[\"']([^\"']+)[\"']");
     private static final Pattern VALUE_ATTR_PATTERN =
             Pattern.compile("(?is)\\bvalue\\s*=\\s*[\"']([^\"']*)[\"']");
+    private static final Pattern SELECT_TAG_PATTERN =
+            Pattern.compile("(?is)<select\\b[^>]*>(.*?)</select>");
+    private static final Pattern OPTION_TAG_PATTERN =
+            Pattern.compile("(?is)<option\\b([^>]*)>(.*?)</option>");
 
     private static final Map<String, String> CONDITION_ALIASES = Map.ofEntries(
             Map.entry("ajsuob_con", "AjsUoB_converted"),
@@ -103,8 +108,9 @@ public class RtPredWebClient {
             throw new IOException("Missing authenticity_token from GET /predict/");
         }
 
-        // 2. Normalize CC aliases (e.g. AjsUoB_con -> AjsUoB_converted), falling back if blank
-        String modelToUse = resolveChromatographicCondition(normalizeCondition(chromatographicCondition));
+        // 2. Dynamically match dropdown options from /predict/, with alias and fallback support
+        Map<String, String> dynamicOptions = extractSelectOptions(getBody);
+        String modelToUse = resolveConditionDynamically(chromatographicCondition, dynamicOptions);
 
         // 3. Build CSV payload without header and with one SMILES per row in input order
         String csvContent = buildCsvWithoutHeader(smilesList);
@@ -135,17 +141,6 @@ public class RtPredWebClient {
     }
 
     /**
-     * Returns the trimmed chromatographic condition from the input JSON if present,
-     * or falls back to the default model identifier when null or blank.
-     */
-    private String resolveChromatographicCondition(String chromatographicCondition) {
-        if (chromatographicCondition != null && !chromatographicCondition.isBlank()) {
-            return chromatographicCondition.trim();
-        }
-        return FALLBACK_CHROMATOGRAPHIC_CONDITION;
-    }
-
-    /**
      * Extracts the CSRF token value from the hidden input field in the /predict/ HTML.
      */
     private String extractCsrfToken(String html) {
@@ -157,7 +152,7 @@ public class RtPredWebClient {
     }
 
     /**
-     * Extracts the value attribute of an <input> element matching the given name attribute.
+     * Extracts the value attribute of an input element matching the given name attribute.
      */
     private String extractInputValue(String html, String targetName) {
         if (html == null || html.isBlank()) {
@@ -175,18 +170,6 @@ public class RtPredWebClient {
             }
         }
         return "";
-    }
-
-    /**
-     * Normalizes known chromatographic condition labels/aliases to RT-Pred's option values.
-     */
-    private String normalizeCondition(String rawCondition) {
-        if (rawCondition == null || rawCondition.isBlank()) {
-            return FALLBACK_CHROMATOGRAPHIC_CONDITION;
-        }
-        String trimmed = rawCondition.trim();
-        String mapped = CONDITION_ALIASES.get(trimmed.toLowerCase(Locale.ROOT));
-        return mapped != null ? mapped : trimmed;
     }
 
     /**
@@ -287,5 +270,91 @@ public class RtPredWebClient {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private Map<String, String> extractSelectOptions(String html) {
+        Map<String, String> optionsByKey = new LinkedHashMap<>();
+        if (html == null || html.isBlank()) {
+            return optionsByKey;
+        }
+
+        Matcher selectMatcher = SELECT_TAG_PATTERN.matcher(html);
+        while (selectMatcher.find()) {
+            String selectBlock = selectMatcher.group(1);
+            Matcher optionMatcher = OPTION_TAG_PATTERN.matcher(selectBlock);
+            boolean foundAny = false;
+
+            while (optionMatcher.find()) {
+                String attrs = optionMatcher.group(1);
+                String rawLabel = optionMatcher.group(2);
+
+                Matcher valueMatcher = VALUE_ATTR_PATTERN.matcher(attrs);
+                if (!valueMatcher.find()) {
+                    continue;
+                }
+
+                String value = decodeHtmlEntities(valueMatcher.group(1)).trim();
+                if (value.isEmpty()) {
+                    continue;
+                }
+
+                String label = decodeHtmlEntities(rawLabel.replaceAll("<[^>]+>", " "))
+                        .replaceAll("\\s+", " ")
+                        .trim();
+
+                optionsByKey.putIfAbsent(value.toLowerCase(Locale.ROOT), value);
+                if (!label.isEmpty()) {
+                    String lowerLabel = label.toLowerCase(Locale.ROOT);
+                    optionsByKey.putIfAbsent(lowerLabel, value);
+
+                    int eqIndex = lowerLabel.indexOf('=');
+                    if (eqIndex > 0) {
+                        String codePrefix = lowerLabel.substring(0, eqIndex).trim();
+                        optionsByKey.putIfAbsent(codePrefix, value);
+                    }
+                }
+                foundAny = true;
+            }
+
+            if (foundAny && (selectBlock.contains("AjsUoB") || selectMatcher.group().contains("selected_CM"))) {
+                break;
+            }
+        }
+        return optionsByKey;
+    }
+
+    private String resolveConditionDynamically(String rawCondition, Map<String, String> dynamicOptions) {
+        if (rawCondition == null || rawCondition.isBlank()) {
+            return FALLBACK_CHROMATOGRAPHIC_CONDITION;
+        }
+
+        String trimmed = rawCondition.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+
+        String alias = CONDITION_ALIASES.get(lower);
+        if (alias != null) {
+            return alias;
+        }
+
+        if (dynamicOptions != null && !dynamicOptions.isEmpty()) {
+            String dynamicMatch = dynamicOptions.get(lower);
+            if (dynamicMatch != null) {
+                return dynamicMatch;
+            }
+        }
+
+        return trimmed;
+    }
+
+    private String decodeHtmlEntities(String input) {
+        if (input == null) {
+            return "";
+        }
+        return input
+                .replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">");
     }
 }
