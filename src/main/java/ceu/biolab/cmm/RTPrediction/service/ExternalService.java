@@ -1,45 +1,32 @@
 package ceu.biolab.cmm.RTPrediction.service;
 
-import ceu.biolab.cmm.RTPrediction.dto.ServerResponseDTO;
-import org.springframework.http.MediaType;
-import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import org.springframework.stereotype.Service;
 
 @Service
 public class ExternalService {
 
-    private final RestClient restClient;
+    private final RtPredWebClient rtPredWebClient;
 
-    // Spring Boot automatically injects the RestClient.Builder
-    public ExternalService(RestClient.Builder restClientBuilder) {
-        this.restClient = restClientBuilder
-                .baseUrl("http://localhost:8000") // Point this to your Python server running on port 8000
-                .build();
+    public ExternalService(RtPredWebClient rtPredWebClient) {
+        this.rtPredWebClient = rtPredWebClient;
     }
 
-    public List<Double> getPredictionFromPython(List<String> smiles) {
-        // Create a payload object matching what your Python server expects
-        PythonRequestPayload payload = new PythonRequestPayload(smiles);
-
-        // Make the HTTP POST call to Python
-        ServerResponseDTO response = restClient.post()
-                .uri("/Rt_Prediction/")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(payload)
-                .retrieve()
-                .body(ServerResponseDTO.class);
-
-        if (response != null && response.getRetention_time() != null) {
-            return response.getRetention_time();
+    public List<Double> getPredictionFromRtPred(List<String> smilesList, String chromatographicCondition) {
+        if (smilesList == null || smilesList.isEmpty()) {
+            return Collections.emptyList();
         }
-        return Collections.emptyList();
-    }
 
-    // A tiny helper record for the JSON payload going to Python
-    private record PythonRequestPayload(List<String> SMILE) {
+        try {
+            return rtPredWebClient.predictRetentionTimes(smilesList, chromatographicCondition);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while calling RT-Pred", e);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to fetch retention times from RT-Pred", e);
+        }
     }
 }
 

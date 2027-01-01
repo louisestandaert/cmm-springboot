@@ -10,8 +10,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-
-
 @Service
 public class RTPredService {
 
@@ -21,7 +19,7 @@ public class RTPredService {
         this.externalService = externalService;
     }
 
-    public static List<Double> predictRTForCompounds(List<Compound> compounds) {
+    public List<Double> predictRTForCompounds(List<Compound> compounds, String chromatographicCondition) {
         if (compounds == null || compounds.isEmpty()) {
             return Collections.emptyList();
         }
@@ -31,52 +29,37 @@ public class RTPredService {
             smilesList.add(compound != null ? compound.getSmiles() : null);
         }
 
-        try {
-            ExternalService externalService = SpringContext.getBean(ExternalService.class);
-            List<Double> results = externalService.getPredictionFromPython(smilesList);
-
-            if (results == null || results.size() != compounds.size()) {
-                throw new IllegalStateException(
-                        "Returned RT count (" + (results == null ? 0 : results.size()) +
-                                ") does not match compounds count (" + compounds.size() + ")");
-            }
-            return results;
-
-        } catch (Exception e) {
-            System.out.println("CRITICAL ERROR IN PREDICTION:");
-            e.printStackTrace();
-            return Collections.nCopies(compounds.size(), 0.0);
+        List<Double> results = externalService.getPredictionFromRtPred(smilesList, chromatographicCondition);
+        if (results == null || results.size() != compounds.size()) {
+            throw new IllegalStateException(
+                    "Returned RT count (" + (results == null ? 0 : results.size()) +
+                            ") does not match compounds count (" + compounds.size() + ")"
+            );
         }
+        return results;
     }
 
     public CompoundRTPredResponseDTO calculateCompoundRTPred(CompoundRTPredRequestDTO request) {
-        try {
-            if (request == null || request.getCompounds() == null) {
-                return new CompoundRTPredResponseDTO(Collections.emptyList());
-            }
-
-            List<Compound> compounds = request.getCompounds();
-            List<Double> predictedRts = predictRTForCompounds(compounds);
-            List<CompoundRTPredLouise> response = new ArrayList<>(compounds.size());
-
-            for (int i = 0; i < compounds.size(); i++) {
-                Compound compound = compounds.get(i);
-                double rt = (predictedRts != null && i < predictedRts.size() && predictedRts.get(i) != null)
-                        ? predictedRts.get(i)
-                        : 0.0;
-
-                CompoundRTPredLouise compoundTransformation = new CompoundRTPredLouise(compound);
-                compoundTransformation.setRTPredLouise(rt);
-                response.add(compoundTransformation);
-            }
-
-            return new CompoundRTPredResponseDTO(response);
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            System.out.println("ERROR:" + e.getMessage());
+        if (request == null || request.getCompounds() == null) {
+            return new CompoundRTPredResponseDTO(Collections.emptyList());
         }
-        return null;
-    }
 
+        List<Compound> compounds = request.getCompounds();
+        List<Double> predictedRts = predictRTForCompounds(compounds, request.getChromatographicCondition());
+        List<CompoundRTPredLouise> response = new ArrayList<>(compounds.size());
+
+        for (int i = 0; i < compounds.size(); i++) {
+            Compound compound = compounds.get(i);
+            Double rt = predictedRts.get(i);
+            if (rt == null) {
+                throw new IllegalStateException("Missing RT prediction for compound at index " + i);
+            }
+
+            CompoundRTPredLouise compoundTransformation = new CompoundRTPredLouise(compound);
+            compoundTransformation.setRTPredLouise(rt);
+            response.add(compoundTransformation);
+        }
+
+        return new CompoundRTPredResponseDTO(response);
+    }
 }
