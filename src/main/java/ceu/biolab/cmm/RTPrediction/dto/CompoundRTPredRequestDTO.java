@@ -1,38 +1,29 @@
 package ceu.biolab.cmm.RTPrediction.dto;
 
-
-import ceu.biolab.cmm.shared.domain.compound.Compound;
+import ceu.biolab.cmm.msSearch.dto.CompoundBatchSearchRequestDTO;
+import com.github.javaparser.quality.NotNull;
+import jakarta.validation.Valid;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 @Data
+@NoArgsConstructor
 public class CompoundRTPredRequestDTO {
-    private List<String> smilesList;
-    private String chromatographicCondition;
-    private List<Compound> compounds;
 
-    public CompoundRTPredRequestDTO(String chromatographicCondition, List<Compound> compounds) {
+
+    @Valid
+    private CompoundBatchSearchRequestDTO batchSearch;
+    private String chromatographicCondition;
+
+
+    public CompoundRTPredRequestDTO( CompoundBatchSearchRequestDTO batchSearch, String chromatographicCondition){
+        this.batchSearch = batchSearch;
         this.chromatographicCondition = chromatographicCondition;
-        this.compounds = compounds;
-        //this.smilesList = buildSmilesList(compounds);
     }
 
 
-    //creo que este metodo no me hace falta porque esta puesto dentro de mis services.
-    /*private List<String> buildSmilesList(List<Compound> compounds) {
-        if (compounds == null || compounds.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<String> list = new ArrayList<>(compounds.size());
-        for (Compound compound : compounds) {
-            String smiles = (compound != null) ? compound.getSmiles() : null;
-            list.add(smiles != null ? smiles : "");
-        }
-        return list;
-    }*/
 
 }
 
