@@ -11,12 +11,14 @@ import ceu.biolab.cmm.shared.domain.compound.Compound;
 import ceu.biolab.cmm.shared.domain.msFeature.AnnotatedFeature;
 import ceu.biolab.cmm.shared.domain.msFeature.Annotation;
 import ceu.biolab.cmm.shared.domain.msFeature.AnnotationsByAdduct;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class RTPredService {
@@ -128,5 +130,11 @@ public class RTPredService {
         }
 
         return compounds;
+    }
+
+    @Async("rtPredExecutor")
+    public CompletableFuture<CompoundRTPredResponseDTO> calculateCompoundRTPredAsync(CompoundRTPredRequestDTO request) {
+        CompoundRTPredResponseDTO response = calculateCompoundRTPred(request);
+        return CompletableFuture.completedFuture(response);
     }
 }
